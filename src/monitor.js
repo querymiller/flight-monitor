@@ -60,9 +60,12 @@ export async function monitor({ headless = true, configOverride = null } = {}) {
     if (!response || !response.ok()) {
       throw new Error(`Google Flüge ist nicht erreichbar (HTTP ${response?.status() || 'keine Antwort'}).`);
     }
-    const consentButton = page.getByRole('button', { name: /Alle akzeptieren/i });
-    if (await consentButton.isVisible().catch(() => false)) {
-      await consentButton.click();
+    const acceptConsent = page.getByRole('button', {
+      name: /Alle akzeptieren|Accept all/i
+    });
+    if (await acceptConsent.isVisible().catch(() => false)) {
+      await acceptConsent.click();
+      await page.waitForTimeout(2_000);
     }
     await page.waitForTimeout(10_000);
     const text = await page.locator('body').innerText();
