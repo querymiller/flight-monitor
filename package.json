@@ -1,0 +1,13 @@
+{
+  "name": "flight-monitor",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "node src/monitor.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "playwright": "^1.65.1"
+  }
+}

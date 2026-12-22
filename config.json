@@ -1,0 +1,10 @@
+{
+  "origin": "CGN",
+  "destination": "PMI",
+  "departureDate": "2027-04-18",
+  "returnDate": "2027-04-25",
+  "airline": "Eurowings",
+  "times": ["11:55", "13:35"],
+  "baselinePerFlightEuro": [215, 215],
+  "url": "https://www.google.com/travel/flights?q=Flights%20from%20CGN%20to%20PMI%20on%202027-04-18%20returning%202027-04-25&hl=de&curr=EUR"
+}
