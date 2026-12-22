@@ -60,6 +60,14 @@ export async function monitor({ headless = true, configOverride = null } = {}) {
     if (!response || !response.ok()) {
       throw new Error(`Google Flüge ist nicht erreichbar (HTTP ${response?.status() || 'keine Antwort'}).`);
     }
+    const scrollToChoose = page.getByRole('button', {
+      name: /Scroll to choose|Zum Auswählen scrollen/i
+    });
+    if (await scrollToChoose.isVisible().catch(() => false)) {
+      await scrollToChoose.click();
+      await page.waitForTimeout(1_500);
+    }
+
     const acceptConsent = page.getByRole('button', {
       name: /Alle akzeptieren|Accept all/i
     });
