@@ -67,6 +67,10 @@ export async function monitor({ headless = true, configOverride = null } = {}) {
       await scrollToChoose.click();
       await page.waitForTimeout(1_500);
     }
+    if (!await page.getByRole('button', { name: /Alle akzeptieren|Accept all/i }).isVisible().catch(() => false)) {
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+      await page.waitForTimeout(1_500);
+    }
 
     const acceptConsent = page.getByRole('button', {
       name: /Alle akzeptieren|Accept all/i
