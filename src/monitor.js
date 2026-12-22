@@ -15,18 +15,71 @@ export function parseFlightRows(pageText, airline, times) {
   const text = pageText.replace(/\r/g, '\n');
   const rows = [];
   for (const time of times) {
-    const escapedTime = time.replace(':', '\\:');
-    const timeIndex = text.indexOf(time);
+    const [hourText, minute] = time.split(':');
+    const hour = Number(hourText);
+    const displayHour = hour % 12 || 12;
+    const meridiem = hour >= 12 ? 'PM' : 'AM';
+    const labels = [time, `${displayHour}:${minute} ${meridiem}`, `${displayHour}:${minute}${String.fromCharCode(160)}${meridiem}`];
+    const timeIndex = labels.map(label => text.indexOf(label)).find(index => index >= 0) ?? -1;
     if (timeIndex < 0) continue;
-    const nearby = text.slice(Math.max(0, timeIndex - 500), timeIndex + 1500);
-    if (!new RegExp(airline, 'i').test(nearby)) continue;
-    const priceMatches = [...nearby.matchAll(/(?:€|EUR)\s*([0-9][0-9., ]*)|([0-9][0-9., ]*)\s*(?:€|EUR)/gi)];
+    const nearby = text.slice(timeIndex, timeIndex + 1500);
+    const airlineIndex = nearby.search(new RegExp(airline, 'i'));
+    if (airlineIndex < 0) continue;
+    const fromAirline = nearby.slice(airlineIndex, airlineIndex + 800);
+    const priceMatches = [...fromAirline.matchAll(/(?:€|EUR)\s*([0-9][0-9., ]*)|([0-9][0-9., ]*)\s*(?:€|EUR)/gi)];
     if (!priceMatches.length) continue;
     const raw = priceMatches.map(m => (m[1] || m[2] || '').replace(/[ .]/g, '').replace(',', '.'))[0];
     const price = Number(raw);
     if (Number.isFinite(price)) rows.push({ time, airline, price });
   }
   return rows;
+}
+
+async function handleConsent(page) {
+  const scroll = page.getByRole('button', { name: /Scroll to choose|Zum Auswählen scrollen/i });
+  if (await scroll.count()) {
+    await scroll.first().click().catch(() => {});
+    await page.waitForTimeout(1_000);
+  }
+  const accept = page.getByRole('button', { name: /Accept all|Alle akzeptieren/i });
+  if (await accept.count()) {
+    await accept.first().click().catch(() => {});
+    await page.waitForTimeout(2_500);
+  }
+}
+
+async function configureSearch(page, activeConfig) {
+  const from = page.getByRole('combobox', { name: /Where from/i }).first();
+  await from.waitFor({ state: 'visible', timeout: 15_000 });
+  await from.fill('Cologne Bonn');
+  await page.waitForTimeout(700);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(700);
+
+  const to = page.getByRole('combobox', { name: /Where to/i }).first();
+  await to.waitFor({ state: 'visible', timeout: 15_000 });
+  await to.fill('Palma de Mallorca');
+  await page.waitForTimeout(700);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(700);
+
+  const [departureYear, departureMonth, departureDay] = activeConfig.departureDate.split('-');
+  const [returnYear, returnMonth, returnDay] = activeConfig.returnDate.split('-');
+  await page.getByLabel('Departure', { exact: true }).first().fill(`${departureMonth}/${departureDay}/${departureYear}`);
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(300);
+  await page.getByLabel('Return', { exact: true }).first().fill(`${returnMonth}/${returnDay}/${returnYear}`);
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(300);
+
+  const done = page.getByRole('button', { name: 'Done', exact: true });
+  if (await done.count()) await done.first().click().catch(() => {});
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(500);
+  await page.getByRole('button', { name: 'Search', exact: true }).click();
+  await page.waitForTimeout(90_000);
 }
 
 async function readState(file) {
@@ -54,32 +107,14 @@ export async function monitor({ headless = true, configOverride = null } = {}) {
   }
 
   try {
-    const context = await browser.newContext({ locale: 'de-DE', timezoneId: 'Europe/Berlin' });
+    const context = await browser.newContext({ locale: 'en-US', timezoneId: 'Europe/Berlin' });
     const page = await context.newPage();
     const response = await page.goto(activeConfig.url, { waitUntil: 'domcontentloaded', timeout: 45_000 });
     if (!response || !response.ok()) {
       throw new Error(`Google Flüge ist nicht erreichbar (HTTP ${response?.status() || 'keine Antwort'}).`);
     }
-    const scrollToChoose = page.getByRole('button', {
-      name: /Scroll to choose|Zum Auswählen scrollen/i
-    });
-    if (await scrollToChoose.isVisible().catch(() => false)) {
-      await scrollToChoose.click();
-      await page.waitForTimeout(1_500);
-    }
-    if (!await page.getByRole('button', { name: /Alle akzeptieren|Accept all/i }).isVisible().catch(() => false)) {
-      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-      await page.waitForTimeout(1_500);
-    }
-
-    const acceptConsent = page.getByRole('button', {
-      name: /Alle akzeptieren|Accept all/i
-    });
-    if (await acceptConsent.isVisible().catch(() => false)) {
-      await acceptConsent.click();
-      await page.waitForTimeout(2_000);
-    }
-    await page.waitForTimeout(10_000);
+    await handleConsent(page);
+    await configureSearch(page, activeConfig);
     const text = await page.locator('body').innerText();
     if (detectAccessBlock(text)) {
       throw new Error('Google Flüge hat einen CAPTCHA-/Bot-Schutz erkannt. Kein Zugriffsschutz wurde umgangen.');
